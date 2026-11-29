@@ -13,7 +13,26 @@
  */
 'use strict';
 
+var temporaryIndex = 0, usedNames = new Set();
+function temporary() {
+  var name;
+  do { name = '__ssLength' + temporaryIndex++; } while (usedNames.has(name));
+  usedNames.add(name);
+  return name;
+}
 function transform(ast) {
+  temporaryIndex = 0;
+  usedNames = new Set();
+  (function names(node) {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'Identifier') usedNames.add(node.name);
+    for (var key of Object.keys(node)) {
+      if (key === 'loc') continue;
+      var value = node[key];
+      if (Array.isArray(value)) value.forEach(names);
+      else names(value);
+    }
+  })(ast);
   return walkNode(ast);
 }
 
@@ -22,6 +41,23 @@ function walkNode(node) {
   if (Array.isArray(node)) return node.map(walkNode);
 
   // ── Check compound patterns BEFORE recursing ──
+  // Dot length writes must reach the same allocation guard as bracket writes.
+  if (node.type === 'AssignmentExpression' && node.left?.type === 'MemberExpression' &&
+      !node.left.computed && node.left.property?.name === 'length') {
+    return {
+      type: 'GuardedLengthAssignment', object: walkNode(node.left.object),
+      right: walkNode(node.right), operator: node.operator,
+      targetName: temporary(), valueName: temporary()
+    };
+  }
+  if (node.type === 'UpdateExpression' && node.argument?.type === 'MemberExpression' &&
+      !node.argument.computed && node.argument.property?.name === 'length') {
+    return {
+      type: 'GuardedLengthUpdate', object: walkNode(node.argument.object),
+      operator: node.operator, prefix: node.prefix,
+      targetName: temporary(), valueName: temporary()
+    };
+  }
 
   // Assignment to computed member: obj[key] = val → __set(obj, key, val)
   if (node.type === 'AssignmentExpression' && node.operator === '=' &&

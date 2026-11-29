@@ -1256,6 +1256,14 @@ Parser.prototype._parseFunctionExpr = function(isAsync) {
 
 // ── Public API ───────────────────────────────────────────────────────
 
+var _parseDebugStatement = Parser.prototype._parseStatement;
+Parser.prototype._parseStatement = function() {
+  var loc = this._loc();
+  var node = _parseDebugStatement.call(this);
+  if (!node.loc) node.loc = loc;
+  return node;
+};
+
 function parse(source) {
   var parser = new Parser(source);
   return parser.parseProgram();

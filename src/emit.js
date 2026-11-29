@@ -313,8 +313,29 @@ function emit(node) {
       }
       return '(' + leftStr + ' ' + node.operator + ' ' + emit(node.right) + ')';
 
+    case 'GuardedLengthAssignment': {
+      var target = emit(node.object), rhs = emit(node.right);
+      var t = node.targetName, v = node.valueName;
+      if (node.operator === '=') return '__set(' + target + ', "length", ' + rhs + ')';
+      var op = node.operator.slice(0, -1), asyncRhs = rhs.indexOf('await ') >= 0;
+      var logical = op === '&&' || op === '||' || op === '??';
+      var write = '__set(' + t + ', "length", ' + (logical ? rhs : v + ' ' + op + ' (' + rhs + ')') + ')';
+      var result = logical ? v + ' ' + op + ' ' + write : write;
+      // Capture the target and old value once, before evaluating the RHS.
+      return '(' + (asyncRhs ? 'await ' : '') + '(' + (asyncRhs ? 'async ' : '') +
+        '(' + t + ')=>{const ' + v + '=__at(' + t + ',"length");return ' + result + ';})(' + target + '))';
+    }
+    case 'GuardedLengthUpdate': {
+      var t = node.targetName, v = node.valueName;
+      var delta = node.operator === '++' ? ' + ' : ' - ';
+      return '((' + t + ')=>{const ' + v + '=__at(' + t + ',"length");' +
+        'const ' + v + 'Numeric=(typeof ' + v + '==="bigint"?' + v + ':+' + v + ');' +
+        'const ' + v + 'Next=' + v + 'Numeric' + delta + '(typeof ' + v + 'Numeric==="bigint"?1n:1);' +
+        '__set(' + t + ',"length",' + v + 'Next);return ' + (node.prefix ? v + 'Next' : v + 'Numeric') +
+        ';})(' + emit(node.object) + ')';
+    }
     case 'AssignmentExpression':
-      return emit(node.left) + ' ' + node.operator + ' ' + emit(node.right);
+      return '(' + emit(node.left) + ' ' + node.operator + ' ' + emit(node.right) + ')';
 
     case 'UnaryExpression':
       if (node.operator === 'typeof' || node.operator === 'void') {

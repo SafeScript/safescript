@@ -191,7 +191,7 @@ async function run() {
       events.push(event);
     });
 
-    var session = SafeScript.debug('var x = 42;', {}, {});
+    var session = SafeScript.debug('var x = 42;', {}, { pauseOn: 'after' });
     var protocol = new SafeScript.DebugProtocol(session, driver);
 
     await new Promise(function(r) { setTimeout(r, 50); });

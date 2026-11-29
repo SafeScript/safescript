@@ -209,7 +209,7 @@ Journal.prototype.commit = function() {
   var writeCount = 0;
   for (var i = 0; i < this._log.length; i++) {
     var entry = this._log[i];
-    entry.target[entry.key] = entry.to;
+    applyEntry(entry.target, entry.key, entry.to);
     writeCount++;
   }
   var externals = this._externals.slice(0);
@@ -241,3 +241,17 @@ Journal.prototype.summary = function() {
 };
 
 exports.Journal = Journal;
+
+function applyEntry(target, key, value) {
+  if (key === 'map:state' && target instanceof Map) { target.clear(); value.forEach(function(e){target.set(e[0],e[1]);}); }
+  else if (key === 'set:state' && target instanceof Set) { target.clear(); value.forEach(function(v){target.add(v);}); }
+  else if (key === 'date:value' && target instanceof Date) { target.setTime(value); }
+  else if (key.indexOf('attr:') === 0 && target.setAttribute) {
+    if (value == null) target.removeAttribute(key.slice(5));
+    else target.setAttribute(key.slice(5), value);
+  } else if (key.indexOf('style:') === 0 && target.style) {
+    if (value == null || value === '') target.style.removeProperty(key.slice(6));
+    else target.style.setProperty(key.slice(6), value);
+  } else target[key] = value;
+}
+Journal.applyEntry = applyEntry;

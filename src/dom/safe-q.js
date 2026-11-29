@@ -40,14 +40,14 @@ function createSafeQ(context, safe$) {
   var handleFactory = context.handleFactory;
 
   // Reference to the real Q framework
-  var Q = (typeof window !== 'undefined' && window.Q) ? window.Q : null;
+  var Q = (!context.policy || context.policy.framework !== false) && (typeof window !== 'undefined' && window.Q) ? window.Q : null;
 
   if (!Q) {
     // Return a stub that throws helpful errors
     var stub = Object.create(null);
     stub.activate = function() { throw new Error('SafeScript: Q framework is not loaded'); };
     stub.Template = Object.freeze({ render: function() { throw new Error('SafeScript: Q framework is not loaded'); } });
-    return Object.freeze(stub);
+    return { facade: Object.freeze(stub), cleanup: function() {} };
   }
 
   var safeQ = Object.create(null);

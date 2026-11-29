@@ -71,7 +71,7 @@ var CSS_PROPERTIES = [
  */
 function validateCSSValue(prop, value) {
   if (typeof value !== 'string') return;
-  if (DANGEROUS_CSS_RE.test(value)) {
+  if ((DANGEROUS_CSS_RE.test(value) || /[\\<>]/.test(value))) {
     throw new Error(
       'SafeScript: CSS value for "' + prop + '" contains forbidden pattern ' +
       '(url(), expression(), or -moz-binding are not allowed)'
@@ -87,7 +87,7 @@ function validateCSSValue(prop, value) {
  */
 function validateCSSText(cssText) {
   if (typeof cssText !== 'string') return;
-  if (DANGEROUS_CSS_RE.test(cssText)) {
+  if ((DANGEROUS_CSS_RE.test(cssText) || /[\\<>]/.test(cssText))) {
     throw new Error(
       'SafeScript: cssText contains forbidden pattern ' +
       '(url(), expression(), or -moz-binding are not allowed)'

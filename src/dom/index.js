@@ -133,6 +133,8 @@ function mergePolicy(hostPolicy) {
     events:     p.events     || DEFAULT_EVENTS,
     url:        p.url        || null,   // host URL hook
     limits:     p.limits     || {},
+    sanitizeHTML: p.sanitizeHTML || null,
+    framework: p.framework,
     styles:     p.styles     || null    // optional style property allowlist
   };
 }
@@ -169,7 +171,14 @@ function createDOMContext(root, policy, debugSession) {
   };
 
   // ── Sanitizer (needs policy + url policy) ─────────────────────
-  context.sanitizer = createSanitizer(merged);
+  context.sanitizer = createSanitizer(merged, root.ownerDocument);
+  if (typeof merged.sanitizeHTML === 'function') {
+    var baseSanitizer = context.sanitizer;
+    context.sanitizer = {
+      sanitize: function(html) { return baseSanitizer.sanitize(merged.sanitizeHTML(String(html))); },
+      sanitizeFragment: function(html) { return baseSanitizer.sanitizeFragment(merged.sanitizeHTML(String(html))); }
+    };
+  }
 
   // ── Event bridge ──────────────────────────────────────────────
   context.eventBridge = createEventBridge(context);

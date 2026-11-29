@@ -46,7 +46,9 @@ function runInWorker(workerSelf, source, scope, opts) {
   // Start debug session with the driver attached
   opts.driver = driver;
 
-  var SafeScript = require('../');
+  // Resolve the source entry explicitly. A directory import in browser builds
+  // follows package.json's browser field and can rebundle the previous bundle.
+  var SafeScript = require('../index.js');
   return SafeScript.debug(source, scope, opts);
 }
 
@@ -245,3 +247,7 @@ function createWorkerProxy(target, opts) {
 exports.runInWorker = runInWorker;
 exports.createWorkerProxy = createWorkerProxy;
 exports.DebugProxy = DebugProxy;
+
+DebugProxy.prototype.seek = function(checkpointId) { this._send('seek', { checkpointId: checkpointId }); };
+DebugProxy.prototype.setLocal = function(name, value) { this._send('setLocal', { name: name, value: value }); };
+DebugProxy.prototype.getTimeline = function() { this._send('getTimeline'); };

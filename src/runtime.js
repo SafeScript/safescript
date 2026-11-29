@@ -9,6 +9,7 @@
 'use strict';
 
 var defs = require('./defs');
+var createNativeBudget = require('./native-budget').create;
 
 // Hardcoded ceilings — even if host passes higher, these cap it
 var MAX_TIMEOUT = 60000;   // 1 minute
@@ -980,6 +981,16 @@ function buildFunction(source, scope, opts) {
       parse: function(text, reviver) { var r = origJsonParse(text, reviver); trackAlloc(estimateSize(r) + (typeof text === 'string' ? text.length : 0)); return r; },
       stringify: JSON.stringify
     });
+    var nativeBudget = createNativeBudget(invocationGlobals, opts);
+    // Static methods can be extracted into variables, bypassing __call.
+    ['Array', 'Object', 'JSON', 'String'].forEach(function(name) {
+      var source = invocationGlobals[name], guarded = Object.create(null);
+      Object.keys(source).forEach(function(key) {
+        guarded[key] = typeof source[key] === 'function'
+          ? nativeBudget.guard(source[key], source) : source[key];
+      });
+      invocationGlobals[name] = Object.freeze(guarded);
+    });
 
     // Set per-execution allowNew list
     _allowNewCtors = allowNew;
@@ -991,6 +1002,7 @@ function buildFunction(source, scope, opts) {
 
     // Memory-tracking __set: counts bytes for new property additions
     var effectiveSet = function(obj, key, val) {
+      nativeBudget.checkWrite(obj,key,val);
       if (obj == null) {
         throw new TypeError('Cannot set property "' + key + '" of ' + String(obj));
       }
@@ -1018,18 +1030,16 @@ function buildFunction(source, scope, opts) {
       split:1, repeat:1, padStart:1, padEnd:1, join:1, replace:1, replaceAll:1,
       trim:1, trimStart:1, trimEnd:1, substring:1, substr:1, toUpperCase:1, toLowerCase:1 };
     var effectiveCall = function(obj, method) {
-      var result = __call.apply(undefined, arguments);
+      var callArgs=Array.prototype.slice.call(arguments,2),fn=obj==null?undefined:__at(obj,method);
+      var result = nativeBudget.invoke(fn,obj,callArgs,function(){return __call.apply(undefined,[obj,method].concat(callArgs));});
       if (ALLOC_METHODS[method] && result != null) {
         trackAlloc(estimateSize(result));
       }
       return result;
     };
     var effectiveCallOpt = function(obj, method) {
-      var result = __call_opt.apply(undefined, arguments);
-      if (ALLOC_METHODS[method] && result != null) {
-        trackAlloc(estimateSize(result));
-      }
-      return result;
+      if(obj==null)return undefined;
+      return effectiveCall.apply(undefined,arguments);
     };
 
     if (debugSession) {
@@ -1052,6 +1062,7 @@ function buildFunction(source, scope, opts) {
 
       // Journal-aware __set: writes to journal + memory tracking
       effectiveSet = function(obj, key, val) {
+        nativeBudget.checkWrite(obj,key,val);
         if (obj == null) {
           throw new TypeError('Cannot set property "' + key + '" of ' + String(obj));
         }
@@ -1087,7 +1098,7 @@ function buildFunction(source, scope, opts) {
         debugSession._effectLog.push({
           kind: 'call', target: obj, method: method, args: callArgs
         });
-        var result = __call.apply(undefined, arguments);
+        var result = nativeBudget.invoke(__at(obj,method),obj,callArgs,function(){return __call.apply(undefined,[obj,method].concat(callArgs));});
         if (ALLOC_METHODS[method] && result != null) {
           trackAlloc(estimateSize(result));
         }
@@ -1103,7 +1114,7 @@ function buildFunction(source, scope, opts) {
         debugSession._effectLog.push({
           kind: 'call', target: obj, method: method, args: callArgs, optional: true
         });
-        var result = __call_opt.apply(undefined, arguments);
+        var result = nativeBudget.invoke(__at(obj,method),obj,callArgs,function(){return __call_opt.apply(undefined,[obj,method].concat(callArgs));});
         if (ALLOC_METHODS[method] && result != null) {
           trackAlloc(estimateSize(result));
         }
@@ -1204,3 +1215,13 @@ exports.getRegisteredTypes = function() {
 exports.MAX_TIMEOUT = MAX_TIMEOUT;
 exports.MAX_OPS = MAX_OPS;
 exports.MAX_MEMORY = MAX_MEMORY;
+
+// Internal debug compiler support; not part of the public capability namespace.
+exports.debugGlobals = buildSafeGlobalsWithRandom;
+
+exports.debugStripError = _stripStack;
+exports.debugNew = function(ctor, args, allowed) {
+ var saved = _allowNewCtors;
+ try { _allowNewCtors = allowed || null; return __new(ctor,args); }
+ finally { _allowNewCtors = saved; }
+};

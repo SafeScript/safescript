@@ -371,6 +371,8 @@ function createSanitizer(policy, domImpl) {
 
         // Layer 2: tag allowlist — if not allowed, promote children and remove
         if (!allowedTags[tagName]) {
+          // Validate descendants before promotion; otherwise an unknown wrapper skips its children.
+          walkAndSanitize(child);
           // Move children up before removing (don't lose text content)
           while (child.firstChild) {
             node.insertBefore(child.firstChild, child);

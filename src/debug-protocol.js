@@ -34,6 +34,9 @@
 // ── Protocol message types ──────────────────────────────────────────
 
 var COMMANDS = {
+  seek: 'seek',
+  setLocal: 'setLocal',
+  getTimeline: 'getTimeline',
   step: 'step',
   continue: 'continue',
   stop: 'stop',
@@ -108,6 +111,8 @@ function DebugProtocol(session, driver) {
       locals: info.locals,
       effects: info.effects,
       phase: info.phase || null,
+      checkpointId: info.checkpointId || null,
+      depth: info.depth || 0,
       rewound: info.rewound || false,
       state: session.state
     });
@@ -177,6 +182,16 @@ DebugProtocol.prototype.handleCommand = function(msg) {
   var data = msg.data || {};
 
   switch (type) {
+    case COMMANDS.seek:
+      session.seek(data.checkpointId);
+      this._emit(EVENTS.rewound, {checkpointId:session.currentNodeId,line:session.currentLine,locals:session.currentLocals});
+      break;
+    case COMMANDS.setLocal:
+      session.setLocal(data.name,data.value);
+      break;
+    case COMMANDS.getTimeline:
+      this._emit('timeline',session.getTimeline());
+      break;
     case COMMANDS.step:
       session.step();
       break;

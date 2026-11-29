@@ -298,6 +298,7 @@ var SafeScript = {
    */
   debug: function(source, scope, opts) {
     opts = opts || {};
+    if (!opts.legacy) return require('./src/continuation-debug').debug(source, scope, opts);
 
     // Create the debug session
     var session = new debugModule.DebugSession({
@@ -363,6 +364,8 @@ var SafeScript = {
    * v2.0: DebugSession class (exported for advanced use).
    */
   DebugSession: debugModule.DebugSession,
+  ResumableDebugSession: require('./src/continuation-debug').Session,
+  compileContinuations: require('./src/continuation-compiler').compile,
 
   /**
    * v2.0: Journal class (exported for advanced use).
@@ -411,6 +414,8 @@ var SafeScript = {
 
 // v1.3: Built-in type names for @uses directives
 SafeScript.types = {
+  SafeJQuery: 'SafeJQuery',
+  SafeQ: 'SafeQ',
   SafeDOMDocument: 'SafeDOMDocument',
   SafeHTMLElement: 'SafeHTMLElement',
   SafeWindow: 'SafeWindow',

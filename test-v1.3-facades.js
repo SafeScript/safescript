@@ -222,32 +222,36 @@ test('browser.js builds without error', function() {
   assert(output.length > 100000, 'bundle should be >100KB, got ' + output.length);
 });
 
-test('bundle contains DOM modules', function() {
-  var cp = require('child_process');
+function loadBrowserBundle() {
+  var cp = require('child_process'), vm = require('vm');
   var result = cp.spawnSync('node', ['browser.js'], { cwd: __dirname, timeout: 10000 });
-  var output = result.stdout.toString();
-  assert(output.indexOf('domSafeWindow') > -1, 'bundle should contain domSafeWindow');
-  assert(output.indexOf('domSafeJQuery') > -1, 'bundle should contain domSafeJQuery');
-  assert(output.indexOf('domSafeQ') > -1, 'bundle should contain domSafeQ');
-  assert(output.indexOf('domIndex') > -1, 'bundle should contain domIndex');
-  assert(output.indexOf('domSafeHandle') > -1, 'bundle should contain domSafeHandle');
-  assert(output.indexOf('domSanitizer') > -1, 'bundle should contain domSanitizer');
+  assert(result.status === 0, 'browser build failed');
+  var sandbox = { console: console, setTimeout: setTimeout, clearTimeout: clearTimeout, queueMicrotask: queueMicrotask };
+  vm.runInNewContext(result.stdout.toString(), sandbox);
+  return sandbox.SafeScript;
+}
+
+test('bundle includes working DOM facades', function() {
+  var JSDOM = require('jsdom').JSDOM, dom = new JSDOM('<div id="root"><p>Hello</p></div>');
+  var api = loadBrowserBundle();
+  var session = api.debug('return 1;', {}, { dom: { root: dom.window.document.getElementById('root') } });
+  assert(session.domContext && session.domContext.scope.document, 'browser DOM context missing');
+  var p = session.domContext.scope.document.querySelector('p');
+  assert(p && p.textContent === 'Hello', 'browser DOM facade does not read its scoped node');
+  assert(session.domContext.scope.$ && session.domContext.scope.Q, 'SafeJQuery / SafeQ facades missing');
+  session.stop();
 });
 
-test('bundle contains SafeJQuery and SafeQ in types', function() {
-  var cp = require('child_process');
-  var result = cp.spawnSync('node', ['browser.js'], { cwd: __dirname, timeout: 10000 });
-  var output = result.stdout.toString();
-  assert(output.indexOf("SafeJQuery: 'SafeJQuery'") > -1, 'types should include SafeJQuery');
-  assert(output.indexOf("SafeQ: 'SafeQ'") > -1, 'types should include SafeQ');
+test('bundle exposes SafeJQuery and SafeQ type names', function() {
+  var api = loadBrowserBundle();
+  assert(api.types.SafeJQuery === 'SafeJQuery', 'SafeJQuery type missing');
+  assert(api.types.SafeQ === 'SafeQ', 'SafeQ type missing');
 });
 
-test('bundle is a valid IIFE', function() {
-  var cp = require('child_process');
-  var result = cp.spawnSync('node', ['browser.js'], { cwd: __dirname, timeout: 10000 });
-  var output = result.stdout.toString();
-  assert(output.indexOf('(function(root)') === 0, 'should start with IIFE');
-  assert(output.trimEnd().endsWith(');'), 'should end with );');
+test('bundle loads as a standalone browser script', function() {
+  var api = loadBrowserBundle();
+  assert(api && typeof api.run === 'function' && typeof api.debug === 'function', 'browser API missing');
+  assert(api.validate('var x = 1; return x + 2;').ok, 'browser compiler cannot validate a program');
 });
 
 // ── Summary ─────────────────────────────────────────────────────────
