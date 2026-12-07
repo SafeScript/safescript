@@ -70,7 +70,7 @@ var SafeScript = {
     }
     var runOpts = opts || {};
     runOpts.header = parsedHeader;
-    var compiled = compiler.compile(source);
+    var compiled = compiler.compile(source, runOpts);
     var fn = runtime.buildFunction(compiled.code, scope, runOpts);
     return fn();
   },

@@ -28,8 +28,8 @@ function compile(source, opts) {
   // 1. Parse → AST
   var ast = parser.parse(source);
 
-  // 2. Validate
-  var result = validator.validate(ast);
+  // 2. Validate (pass opts for noLoops / noBranching)
+  var result = validator.validate(ast, opts);
   if (!result.ok) {
     var err = new SyntaxError('SafeScript validation failed: ' +
       result.errors.map(function(e) { return e.message; }).join('; '));

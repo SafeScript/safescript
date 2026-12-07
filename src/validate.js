@@ -20,8 +20,11 @@ function ValidationError(message, node) {
   this.col = node && node.loc ? node.loc.col : undefined;
 }
 
-function validate(ast) {
+function validate(ast, opts) {
+  opts = opts || {};
   var errors = [];
+  var noLoops = !!opts.noLoops;
+  var noBranching = !!opts.noBranching;
 
   function error(msg, node) {
     errors.push(new ValidationError(msg, node));
@@ -51,12 +54,18 @@ function validate(ast) {
         break;
 
       case 'IfStatement':
+        if (noBranching) {
+          error('Branching (if/else) is not allowed when noBranching is set', node);
+        }
         walk(node.test);
         walk(node.consequent);
         if (node.alternate) walk(node.alternate);
         break;
 
       case 'ForStatement':
+        if (noLoops) {
+          error('Loops (for) are not allowed when noLoops is set', node);
+        }
         if (node.init) walk(node.init);
         if (node.test) walk(node.test);
         if (node.update) walk(node.update);
@@ -65,17 +74,26 @@ function validate(ast) {
 
       case 'ForInStatement':
       case 'ForOfStatement':
+        if (noLoops) {
+          error('Loops (' + node.type + ') are not allowed when noLoops is set', node);
+        }
         walk(node.left);
         walk(node.right);
         walk(node.body);
         break;
 
       case 'WhileStatement':
+        if (noLoops) {
+          error('Loops (while) are not allowed when noLoops is set', node);
+        }
         walk(node.test);
         walk(node.body);
         break;
 
       case 'DoWhileStatement':
+        if (noLoops) {
+          error('Loops (do-while) are not allowed when noLoops is set', node);
+        }
         walk(node.body);
         walk(node.test);
         break;
@@ -104,6 +122,9 @@ function validate(ast) {
         break;
 
       case 'SwitchStatement':
+        if (noBranching) {
+          error('Branching (switch) is not allowed when noBranching is set', node);
+        }
         walk(node.discriminant);
         node.cases.forEach(function(c) {
           if (c.test) walk(c.test);
@@ -164,6 +185,9 @@ function validate(ast) {
         break;
 
       case 'ConditionalExpression':
+        if (noBranching) {
+          error('Branching (ternary ? :) is not allowed when noBranching is set', node);
+        }
         walk(node.test);
         walk(node.consequent);
         walk(node.alternate);
